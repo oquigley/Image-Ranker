@@ -164,6 +164,7 @@ Press `Ctrl+C` in the terminal window, or just close the terminal.
 4. Open http://localhost:5000
 
 Your previous rankings are saved in `scores.json` and will be remembered.
+**Note** Running by launching the .bat file clears your scores and starts a new session!
 
 ### Troubleshooting
 

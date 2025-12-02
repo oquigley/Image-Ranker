@@ -1,0 +1,1256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Image Comparison Ranker</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Instrument+Sans:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-deep: #0a0a0b;
+            --bg-surface: #141416;
+            --bg-elevated: #1c1c1f;
+            --text-primary: #e8e8ea;
+            --text-muted: #6b6b70;
+            --accent-win: #22c55e;
+            --accent-win-glow: rgba(34, 197, 94, 0.4);
+            --accent-hover: #3b82f6;
+            --accent-hover-glow: rgba(59, 130, 246, 0.3);
+            --border: #2a2a2e;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Instrument Sans', system-ui, sans-serif;
+            background: var(--bg-deep);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        .app {
+            display: grid;
+            grid-template-rows: auto 1fr auto;
+            height: 100vh;
+        }
+
+        /* Header */
+        header {
+            padding: 1rem 1.5rem;
+            padding-right: 7rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border);
+            background: var(--bg-surface);
+        }
+
+        .logo {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.875rem;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            color: var(--text-muted);
+        }
+
+        .folder-display {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            cursor: pointer;
+            padding: 0.3rem 0.6rem;
+            border-radius: 4px;
+            transition: background 0.1s ease;
+        }
+
+        .folder-display:hover {
+            background: var(--bg-elevated);
+        }
+
+        .folder-icon {
+            color: var(--text-muted);
+        }
+
+        .folder-path {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            max-width: 300px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .completion-display {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.875rem;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        #completion-text {
+            color: var(--text-muted);
+        }
+
+        #completion-text strong {
+            color: var(--text-primary);
+            font-weight: 600;
+        }
+
+        .reset-btn {
+            background: transparent;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 0.3rem 0.6rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .reset-btn:hover {
+            border-color: #ef4444;
+            color: #ef4444;
+        }
+
+        /* Main viewport */
+        .viewport {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+            gap: 1.5rem;
+            background: 
+                radial-gradient(ellipse at center, rgba(255,255,255,0.02) 0%, transparent 70%),
+                var(--bg-deep);
+        }
+
+        /* Image cards */
+        .image-card {
+            position: relative;
+            flex: 1;
+            max-width: 32%;
+            height: calc(100vh - 180px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            border-radius: 8px;
+            transition: transform 0.15s ease;
+        }
+
+        .image-card:hover {
+            transform: scale(1.02);
+        }
+
+        .image-card:hover img {
+            box-shadow: 0 0 0 3px var(--accent-hover), 0 20px 60px var(--accent-hover-glow);
+        }
+
+        .image-card.selected img {
+            box-shadow: 0 0 0 4px var(--accent-win), 0 20px 60px var(--accent-win-glow);
+        }
+
+        .image-card.rejected img {
+            box-shadow: 0 0 0 4px #ef4444, 0 20px 60px rgba(239, 68, 68, 0.4);
+        }
+
+        .image-card.rejected .reject-btn {
+            opacity: 1;
+            background: #ef4444;
+            border-color: #ef4444;
+            color: white;
+        }
+
+        .image-card img {
+            max-width: 100%;
+            max-height: calc(100% - 40px);
+            object-fit: contain;
+            border-radius: 4px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+            transition: box-shadow 0.15s ease;
+        }
+
+        .image-card img.flipped {
+            transform: scaleX(-1);
+        }
+
+        .image-card .key-badge {
+            position: absolute;
+            top: 0.75rem;
+            left: 0.75rem;
+            width: 2rem;
+            height: 2rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.875rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            transition: all 0.15s ease;
+        }
+
+        .image-card:hover .key-badge {
+            border-color: var(--accent-hover);
+            color: var(--accent-hover);
+        }
+
+        .image-card.selected .key-badge {
+            background: var(--accent-win);
+            border-color: var(--accent-win);
+            color: var(--bg-deep);
+        }
+
+        .image-card .reject-btn {
+            position: absolute;
+            top: 3rem;
+            left: 0.75rem;
+            width: 2rem;
+            height: 1.75rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            font-size: 0.875rem;
+            color: var(--text-muted);
+            cursor: pointer;
+            opacity: 0;
+            transition: all 0.15s ease;
+        }
+
+        .image-card:hover .reject-btn {
+            opacity: 1;
+        }
+
+        .image-card .reject-btn:hover {
+            background: #ef4444;
+            border-color: #ef4444;
+            color: white;
+        }
+
+        .image-card .filename {
+            margin-top: 0.75rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.65rem;
+            color: var(--text-muted);
+            max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            text-align: center;
+            padding: 0 0.5rem;
+        }
+
+        /* Footer */
+        footer {
+            padding: 1rem 1.5rem;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 2rem;
+            border-top: 1px solid var(--border);
+            background: var(--bg-surface);
+        }
+
+        .hint {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        .hint strong {
+            color: var(--text-primary);
+        }
+
+        /* Stats button */
+        .stats-toggle {
+            position: fixed;
+            top: 1rem;
+            right: 1rem;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 0.5rem 0.75rem;
+            color: var(--text-muted);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            z-index: 100;
+        }
+
+        .stats-toggle:hover {
+            background: var(--bg-surface);
+            color: var(--text-primary);
+        }
+
+        /* Rankings panel */
+        .rankings-panel {
+            position: fixed;
+            top: 0;
+            right: 0;
+            width: 420px;
+            height: 100vh;
+            background: var(--bg-surface);
+            border-left: 1px solid var(--border);
+            transform: translateX(100%);
+            transition: transform 0.25s ease;
+            z-index: 200;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .rankings-panel.open {
+            transform: translateX(0);
+        }
+
+        .rankings-header {
+            padding: 1rem 1.25rem;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .rankings-header h2 {
+            font-size: 0.875rem;
+            font-weight: 600;
+        }
+
+        .close-btn {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            font-size: 1.25rem;
+            line-height: 1;
+        }
+
+        .rankings-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0.5rem;
+        }
+
+        .ranking-item {
+            display: grid;
+            grid-template-columns: 35px 50px 1fr auto;
+            gap: 0.75rem;
+            align-items: center;
+            padding: 0.5rem;
+            border-radius: 4px;
+            transition: background 0.1s ease;
+        }
+
+        .ranking-item:hover {
+            background: var(--bg-elevated);
+        }
+
+        .ranking-position {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            text-align: right;
+        }
+
+        .ranking-thumb {
+            width: 50px;
+            height: 50px;
+            object-fit: cover;
+            border-radius: 3px;
+        }
+
+        .ranking-info {
+            overflow: hidden;
+        }
+
+        .ranking-name {
+            font-size: 0.75rem;
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--text-primary);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .ranking-stats {
+            font-size: 0.65rem;
+            color: var(--text-muted);
+            margin-top: 0.2rem;
+        }
+
+        .ranking-elo {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.875rem;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .ranking-item.rejected {
+            opacity: 0.5;
+        }
+
+        .ranking-item.rejected .ranking-elo {
+            color: #ef4444;
+        }
+
+        /* Organize section */
+        .organize-section {
+            padding: 1rem 1.25rem;
+            border-top: 1px solid var(--border);
+            background: var(--bg-elevated);
+        }
+
+        .organize-options {
+            display: flex;
+            gap: 1rem;
+            margin-bottom: 0.75rem;
+            font-size: 0.75rem;
+        }
+
+        .organize-options label {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            color: var(--text-muted);
+            cursor: pointer;
+        }
+
+        .organize-options input[type="checkbox"] {
+            accent-color: var(--accent-win);
+        }
+
+        .organize-btn {
+            width: 100%;
+            padding: 0.6rem 1rem;
+            background: var(--accent-win);
+            color: var(--bg-deep);
+            border: none;
+            border-radius: 4px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.15s ease;
+        }
+
+        .organize-btn:hover {
+            opacity: 0.9;
+        }
+
+        .organize-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .organize-result {
+            margin-top: 0.75rem;
+            padding: 0.75rem;
+            background: var(--bg-surface);
+            border-radius: 4px;
+            font-size: 0.7rem;
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--text-muted);
+        }
+
+        .organize-result.success {
+            border-left: 3px solid var(--accent-win);
+        }
+
+        .organize-result.error {
+            border-left: 3px solid #ef4444;
+        }
+
+        /* Folder browser modal */
+        .folder-modal {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 500px;
+            max-width: 90vw;
+            max-height: 70vh;
+            background: var(--bg-surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            z-index: 300;
+            display: none;
+            flex-direction: column;
+        }
+
+        .folder-modal.open {
+            display: flex;
+        }
+
+        .folder-modal-header {
+            padding: 1rem;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .folder-modal-header h3 {
+            font-size: 0.875rem;
+            font-weight: 600;
+        }
+
+        .folder-current {
+            padding: 0.5rem 1rem;
+            background: var(--bg-elevated);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .folder-current input {
+            width: 100%;
+            background: var(--bg-surface);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 0.5rem 0.75rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: var(--text-primary);
+        }
+
+        .folder-current input:focus {
+            outline: none;
+            border-color: var(--accent-win);
+        }
+
+        .folder-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0.5rem;
+        }
+
+        .folder-entry {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.5rem 0.75rem;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.8rem;
+            transition: background 0.1s ease;
+        }
+
+        .folder-entry:hover {
+            background: var(--bg-elevated);
+        }
+
+        .folder-entry-icon {
+            color: var(--text-muted);
+            font-size: 1rem;
+        }
+
+        .folder-entry.parent .folder-entry-icon {
+            color: var(--accent-win);
+        }
+
+        .folder-modal-footer {
+            padding: 0.75rem 1rem;
+            border-top: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .folder-image-count {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+        }
+
+        .folder-image-count strong {
+            color: var(--text-primary);
+        }
+
+        .folder-select-btn {
+            padding: 0.5rem 1rem;
+            background: var(--accent-win);
+            color: var(--bg-deep);
+            border: none;
+            border-radius: 4px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .folder-select-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* Overlay */
+        .overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.5);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.25s ease;
+            z-index: 150;
+        }
+
+        .overlay.show {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        /* Done message */
+        .done-message {
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 1.25rem;
+            padding: 2rem;
+        }
+
+        .done-message strong {
+            color: var(--accent-win);
+            display: block;
+            font-size: 1.5rem;
+            margin-bottom: 0.5rem;
+        }
+
+        /* Error state */
+        .error-message {
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 1rem;
+            padding: 2rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <header>
+            <div class="logo">COMPARISON RANKER</div>
+            <div class="folder-display" id="folder-display" title="Click to change folder">
+                <span class="folder-icon">📁</span>
+                <span class="folder-path" id="folder-path">Loading...</span>
+            </div>
+            <div class="completion-display">
+                <span id="completion-text">-</span>
+                <button class="reset-btn" id="reset-btn" title="Clear all scores and start fresh">Reset</button>
+            </div>
+        </header>
+
+        <main class="viewport" id="viewport">
+            <div class="image-card" data-index="0">
+                <span class="key-badge">1</span>
+                <button class="reject-btn" title="Reject (Q)">✕</button>
+                <img src="" alt="Option 1">
+                <span class="filename"></span>
+            </div>
+            <div class="image-card" data-index="1">
+                <span class="key-badge">2</span>
+                <button class="reject-btn" title="Reject (W)">✕</button>
+                <img src="" alt="Option 2">
+                <span class="filename"></span>
+            </div>
+            <div class="image-card" data-index="2">
+                <span class="key-badge">3</span>
+                <button class="reject-btn" title="Reject (E)">✕</button>
+                <img src="" alt="Option 3">
+                <span class="filename"></span>
+            </div>
+        </main>
+
+        <footer>
+            <div class="hint">Press <strong>1</strong>, <strong>2</strong>, or <strong>3</strong> to pick favorite — <strong>Q</strong>, <strong>W</strong>, <strong>E</strong> to reject — <strong>←</strong> to undo</div>
+        </footer>
+    </div>
+
+    <button class="stats-toggle" id="stats-toggle">Rankings</button>
+
+    <div class="overlay" id="overlay"></div>
+
+    <div class="rankings-panel" id="rankings-panel">
+        <div class="rankings-header">
+            <h2>Rankings by Elo</h2>
+            <button class="close-btn" id="close-rankings">&times;</button>
+        </div>
+        <div class="rankings-list" id="rankings-list"></div>
+        <div class="organize-section">
+            <div class="organize-options">
+                <label>
+                    <input type="checkbox" id="copy-mode">
+                    Copy (keep originals)
+                </label>
+            </div>
+            <button class="organize-btn" id="organize-btn">Organize into Folders</button>
+            <div class="organize-result" id="organize-result" style="display: none;"></div>
+        </div>
+    </div>
+
+    <div class="folder-modal" id="folder-modal">
+        <div class="folder-modal-header">
+            <h3>Select Images Folder</h3>
+            <button class="close-btn" id="close-folder">&times;</button>
+        </div>
+        <div class="folder-current">
+            <input type="text" id="folder-path-input" placeholder="Paste or type a folder path...">
+        </div>
+        <div class="folder-list" id="folder-list"></div>
+        <div class="folder-modal-footer">
+            <span class="folder-image-count" id="folder-image-count"></span>
+            <button class="folder-select-btn" id="folder-select-btn">Select This Folder</button>
+        </div>
+    </div>
+
+    <script>
+        let currentTriplet = [];
+        let isProcessing = false;
+
+        const viewportHTML = `
+            <div class="image-card" data-index="0">
+                <span class="key-badge">1</span>
+                <button class="reject-btn" title="Reject (Q)">✕</button>
+                <img src="" alt="Option 1">
+                <span class="filename"></span>
+            </div>
+            <div class="image-card" data-index="1">
+                <span class="key-badge">2</span>
+                <button class="reject-btn" title="Reject (W)">✕</button>
+                <img src="" alt="Option 2">
+                <span class="filename"></span>
+            </div>
+            <div class="image-card" data-index="2">
+                <span class="key-badge">3</span>
+                <button class="reject-btn" title="Reject (E)">✕</button>
+                <img src="" alt="Option 3">
+                <span class="filename"></span>
+            </div>
+        `;
+
+        // Load triplet
+        async function loadTriplet() {
+            const viewport = document.getElementById('viewport');
+            
+            // Restore viewport if showing done message
+            if (!document.querySelector('.image-card')) {
+                viewport.innerHTML = viewportHTML;
+                attachCardListeners();
+            }
+
+            try {
+                const response = await fetch('/api/triplet');
+                const data = await response.json();
+
+                if (data.error) {
+                    viewport.innerHTML = `<div class="error-message">${data.error}</div>`;
+                    return;
+                }
+
+                if (data.done) {
+                    viewport.innerHTML = `<div class="done-message"><strong>✓ All Done!</strong>${data.message || 'All images have been ranked.'}<br>Click Rankings to see results.</div>`;
+                    return;
+                }
+
+                currentTriplet = data.images;
+
+                // Update cards
+                const cards = document.querySelectorAll('.image-card');
+                cards.forEach((card, i) => {
+                    const img = card.querySelector('img');
+                    const filename = card.querySelector('.filename');
+                    const imageData = data.images[i];
+
+                    // Preload
+                    const preload = new Image();
+                    preload.onload = () => {
+                        if (imageData.flip) {
+                            img.classList.add('flipped');
+                        } else {
+                            img.classList.remove('flipped');
+                        }
+                        img.src = imageData.url;
+                        filename.textContent = imageData.filename;
+                    };
+                    preload.src = imageData.url;
+
+                    card.classList.remove('selected');
+                });
+
+                if (data.all_ranked) {
+                    // Still show comparisons but could indicate completion
+                }
+
+            } catch (error) {
+                console.error('Error loading triplet:', error);
+            }
+        }
+
+        // Select winner
+        async function selectWinner(index) {
+            if (isProcessing || !currentTriplet.length) return;
+            isProcessing = true;
+
+            const winner = currentTriplet[index];
+            const losers = currentTriplet.filter((_, i) => i !== index);
+
+            // Visual feedback
+            const cards = document.querySelectorAll('.image-card');
+            cards[index].classList.add('selected');
+
+            try {
+                await fetch('/api/compare', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        winner: winner.filename,
+                        losers: losers.map(l => l.filename),
+                        triplet: currentTriplet  // For undo
+                    })
+                });
+
+                // Brief pause for feedback
+                await new Promise(resolve => setTimeout(resolve, 200));
+
+                cards[index].classList.remove('selected');
+                await loadTriplet();
+                updateStats();
+
+            } catch (error) {
+                console.error('Error recording comparison:', error);
+            }
+
+            isProcessing = false;
+        }
+
+        // Reject an image
+        async function rejectImage(index) {
+            if (isProcessing || !currentTriplet.length) return;
+            isProcessing = true;
+
+            const rejected = currentTriplet[index];
+            const others = currentTriplet.filter((_, i) => i !== index);
+
+            // Visual feedback
+            const cards = document.querySelectorAll('.image-card');
+            cards[index].classList.add('rejected');
+
+            try {
+                await fetch('/api/reject', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        filename: rejected.filename,
+                        others: others.map(o => o.filename),
+                        triplet: currentTriplet  // For undo
+                    })
+                });
+
+                // Brief pause for feedback
+                await new Promise(resolve => setTimeout(resolve, 200));
+
+                cards[index].classList.remove('rejected');
+                await loadTriplet();
+                updateStats();
+
+            } catch (error) {
+                console.error('Error rejecting image:', error);
+            }
+
+            isProcessing = false;
+        }
+
+        // Undo last action
+        async function undo() {
+            if (isProcessing) return;
+            isProcessing = true;
+
+            try {
+                const response = await fetch('/api/undo', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+
+                const data = await response.json();
+
+                if (data.error) {
+                    console.log('Nothing to undo');
+                    isProcessing = false;
+                    return;
+                }
+
+                // Restore the triplet
+                if (data.triplet && data.triplet.length === 3) {
+                    currentTriplet = data.triplet;
+
+                    // Restore viewport if needed
+                    const viewport = document.getElementById('viewport');
+                    if (!document.querySelector('.image-card')) {
+                        viewport.innerHTML = viewportHTML;
+                        attachCardListeners();
+                    }
+
+                    // Update cards with the restored triplet
+                    const cards = document.querySelectorAll('.image-card');
+                    cards.forEach((card, i) => {
+                        const img = card.querySelector('img');
+                        const filename = card.querySelector('.filename');
+                        const imageData = data.triplet[i];
+
+                        if (imageData.flip) {
+                            img.classList.add('flipped');
+                        } else {
+                            img.classList.remove('flipped');
+                        }
+                        img.src = imageData.url;
+                        filename.textContent = imageData.filename;
+                        card.classList.remove('selected');
+                    });
+                }
+
+                updateStats();
+
+            } catch (error) {
+                console.error('Error undoing:', error);
+            }
+
+            isProcessing = false;
+        }
+
+        // Attach click listeners to cards
+        function attachCardListeners() {
+            document.querySelectorAll('.image-card').forEach((card, i) => {
+                card.addEventListener('click', (e) => {
+                    // Don't select if clicking reject button
+                    if (e.target.classList.contains('reject-btn')) return;
+                    selectWinner(i);
+                });
+                
+                // Reject button
+                const rejectBtn = card.querySelector('.reject-btn');
+                if (rejectBtn) {
+                    rejectBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        rejectImage(i);
+                    });
+                }
+            });
+        }
+
+        // Update stats
+        async function updateStats() {
+            try {
+                const response = await fetch('/api/stats');
+                const data = await response.json();
+
+                const el = document.getElementById('completion-text');
+                if (data.total_images === 0) {
+                    el.textContent = 'No images';
+                } else if (data.active_images < 3) {
+                    el.innerHTML = `Done! ${data.active_images} remaining`;
+                } else if (data.images_needing_comps === 0) {
+                    // All images have minimum comparisons - ranking is ready
+                    let text = `<strong style="color: var(--accent-win);">✓ Ready</strong> ${data.active_images} ranked`;
+                    if (data.rejected_images > 0) {
+                        text += `, ${data.rejected_images} rejected`;
+                    }
+                    el.innerHTML = text;
+                } else {
+                    // Show progress
+                    const done = data.active_images - data.images_needing_comps;
+                    let text = `<strong>${done}</strong>/<strong>${data.active_images}</strong> ranked`;
+                    if (data.rejected_images > 0) {
+                        text += ` (${data.rejected_images} rejected)`;
+                    }
+                    el.innerHTML = text;
+                }
+
+            } catch (error) {
+                console.error('Error loading stats:', error);
+                document.getElementById('completion-text').textContent = 'Error';
+            }
+        }
+
+        // Load rankings
+        async function loadRankings() {
+            const list = document.getElementById('rankings-list');
+            
+            try {
+                const response = await fetch('/api/rankings');
+                const rankings = await response.json();
+
+                if (rankings.length === 0) {
+                    list.innerHTML = '<div style="padding: 1rem; color: var(--text-muted);">No images found</div>';
+                    return;
+                }
+
+                list.innerHTML = rankings.map(item => `
+                    <div class="ranking-item ${item.rejected ? 'rejected' : ''}">
+                        <span class="ranking-position">#${item.rank}</span>
+                        <img class="ranking-thumb" src="/images/${item.filename}" alt="">
+                        <div class="ranking-info">
+                            <div class="ranking-name">${item.filename}</div>
+                            <div class="ranking-stats">${item.wins}W ${item.losses}L ${item.rejected ? '(rejected)' : `(${item.comparisons} comps)`}</div>
+                        </div>
+                        <span class="ranking-elo">${item.rejected ? '✕' : item.elo}</span>
+                    </div>
+                `).join('');
+
+            } catch (error) {
+                console.error('Error loading rankings:', error);
+            }
+        }
+
+        // Toggle rankings panel
+        function toggleRankings(show) {
+            document.getElementById('rankings-panel').classList.toggle('open', show);
+            document.getElementById('overlay').classList.toggle('show', show);
+            if (show) loadRankings();
+        }
+
+        // Keyboard handling
+        document.addEventListener('keydown', (e) => {
+            if (e.target.tagName === 'INPUT') return;
+
+            if (e.key === '1') {
+                e.preventDefault();
+                selectWinner(0);
+            } else if (e.key === '2') {
+                e.preventDefault();
+                selectWinner(1);
+            } else if (e.key === '3') {
+                e.preventDefault();
+                selectWinner(2);
+            } else if (e.key === 'q' || e.key === 'Q') {
+                e.preventDefault();
+                rejectImage(0);
+            } else if (e.key === 'w' || e.key === 'W') {
+                e.preventDefault();
+                rejectImage(1);
+            } else if (e.key === 'e' || e.key === 'E') {
+                e.preventDefault();
+                rejectImage(2);
+            } else if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                undo();
+            } else if (e.key === 'Escape') {
+                toggleRankings(false);
+                closeFolderBrowser();
+            }
+        });
+
+        // Event listeners
+        attachCardListeners();
+
+        document.getElementById('stats-toggle').addEventListener('click', () => toggleRankings(true));
+        document.getElementById('close-rankings').addEventListener('click', () => toggleRankings(false));
+        document.getElementById('overlay').addEventListener('click', () => {
+            toggleRankings(false);
+            closeFolderBrowser();
+        });
+
+        // Organize button
+        document.getElementById('organize-btn').addEventListener('click', async () => {
+            const btn = document.getElementById('organize-btn');
+            const resultDiv = document.getElementById('organize-result');
+            const copyMode = document.getElementById('copy-mode').checked;
+
+            if (!copyMode && !confirm('This will MOVE images out of the images folder. Continue?')) {
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = 'Organizing...';
+            resultDiv.style.display = 'none';
+
+            try {
+                const response = await fetch('/api/organize', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ copy: copyMode })
+                });
+
+                const data = await response.json();
+
+                if (data.error) {
+                    resultDiv.className = 'organize-result error';
+                    resultDiv.textContent = data.error;
+                } else {
+                    const counts = Object.entries(data.results)
+                        .filter(([k, v]) => v > 0)
+                        .map(([k, v]) => `${k}: ${v}`)
+                        .join('\n');
+                    
+                    resultDiv.className = 'organize-result success';
+                    resultDiv.innerHTML = `✓ ${data.mode === 'copy' ? 'Copied' : 'Moved'} to ${data.output_folder}<br><br>${counts}`;
+                    
+                    updateStats();
+                    loadRankings();
+                }
+
+                resultDiv.style.display = 'block';
+
+            } catch (error) {
+                resultDiv.className = 'organize-result error';
+                resultDiv.textContent = 'Failed: ' + error.message;
+                resultDiv.style.display = 'block';
+            }
+
+            btn.disabled = false;
+            btn.textContent = 'Organize into Folders';
+        });
+
+        // Reset button
+        document.getElementById('reset-btn').addEventListener('click', async () => {
+            if (!confirm('Clear all scores and start a new session?')) {
+                return;
+            }
+
+            try {
+                await fetch('/api/reset', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+
+                loadTriplet();
+                updateStats();
+
+            } catch (error) {
+                console.error('Error resetting:', error);
+            }
+        });
+
+        // Folder browser
+        let currentBrowsePath = '';
+
+        async function loadCurrentFolder() {
+            try {
+                const response = await fetch('/api/config');
+                const data = await response.json();
+                document.getElementById('folder-path').textContent = data.images_folder;
+                document.getElementById('folder-path').title = data.images_folder;
+            } catch (error) {
+                console.error('Error loading config:', error);
+            }
+        }
+
+        async function browseTo(path) {
+            try {
+                const response = await fetch('/api/browse', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ path })
+                });
+                const data = await response.json();
+
+                currentBrowsePath = data.current;
+                document.getElementById('folder-path-input').value = data.current;
+
+                const list = document.getElementById('folder-list');
+                if (data.entries.length === 0) {
+                    list.innerHTML = '<div style="padding: 1rem; color: var(--text-muted); font-size: 0.8rem;">No subfolders</div>';
+                } else {
+                    list.innerHTML = data.entries.map(entry => `
+                        <div class="folder-entry ${entry.type}" data-path="${entry.path.replace(/"/g, '&quot;')}">
+                            <span class="folder-entry-icon">${entry.type === 'parent' ? '⬆️' : '📁'}</span>
+                            <span>${entry.name}</span>
+                        </div>
+                    `).join('');
+
+                    list.querySelectorAll('.folder-entry').forEach(el => {
+                        el.addEventListener('click', () => browseTo(el.dataset.path));
+                    });
+                }
+
+                const countEl = document.getElementById('folder-image-count');
+                if (data.image_count > 0) {
+                    countEl.innerHTML = `<strong>${data.image_count}</strong> images in this folder`;
+                } else {
+                    countEl.textContent = 'No images in this folder';
+                }
+
+            } catch (error) {
+                console.error('Error browsing:', error);
+            }
+        }
+
+        function openFolderBrowser() {
+            document.getElementById('folder-modal').classList.add('open');
+            document.getElementById('overlay').classList.add('show');
+            const currentPath = document.getElementById('folder-path').textContent;
+            browseTo(currentPath || '~');
+        }
+
+        function closeFolderBrowser() {
+            document.getElementById('folder-modal').classList.remove('open');
+            if (!document.getElementById('rankings-panel').classList.contains('open')) {
+                document.getElementById('overlay').classList.remove('show');
+            }
+        }
+
+        async function selectCurrentFolder() {
+            const inputPath = document.getElementById('folder-path-input').value.trim();
+            const pathToUse = inputPath || currentBrowsePath;
+            
+            if (!pathToUse) return;
+
+            try {
+                const response = await fetch('/api/config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ images_folder: pathToUse })
+                });
+                const data = await response.json();
+
+                if (data.error) {
+                    alert(data.error);
+                    return;
+                }
+
+                document.getElementById('folder-path').textContent = data.images_folder;
+                closeFolderBrowser();
+                
+                loadTriplet();
+                updateStats();
+
+            } catch (error) {
+                console.error('Error setting folder:', error);
+            }
+        }
+
+        document.getElementById('folder-display').addEventListener('click', openFolderBrowser);
+        document.getElementById('close-folder').addEventListener('click', closeFolderBrowser);
+        document.getElementById('folder-select-btn').addEventListener('click', selectCurrentFolder);
+
+        document.getElementById('folder-path-input').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                const path = e.target.value.trim();
+                if (path) {
+                    browseTo(path);
+                }
+            }
+        });
+
+        // Select all text when clicking the path input
+        document.getElementById('folder-path-input').addEventListener('focus', (e) => {
+            e.target.select();
+        });
+
+        // Initialize
+        loadCurrentFolder();
+        loadTriplet();
+        updateStats();
+    </script>
+</body>
+</html>
